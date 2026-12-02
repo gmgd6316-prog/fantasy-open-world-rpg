@@ -17,6 +17,13 @@ button{background:#344c68;color:white;border:0;border-radius:9px;padding:11px;ma
 #controls{position:absolute;bottom:20px;right:15px;z-index:3}
 #controls button{width:58px;height:58px;font-size:20px}
 #msg{position:absolute;top:15px;right:15px;background:#111a;padding:10px;border-radius:8px}
+#classScreen{position:fixed;inset:0;z-index:10;background:#101827ee;display:flex;align-items:center;justify-content:center;padding:16px}
+#classPanel{width:min(680px,100%);background:#172337;border:1px solid #7893a8;border-radius:18px;padding:20px;text-align:center}
+#classGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:15px}
+.classPick{padding:14px 8px;background:#293f59;border:1px solid #7893a8;border-radius:12px;color:white;font-size:16px}
+.classPick small{display:block;color:#c8d8e8;margin-top:5px}
+#skill{background:#7953ad}
+@media(min-width:700px){#classGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -27,9 +34,23 @@ HP <span id="hptext">100</span>
 <div class="bar"><div id="hp" class="fill"></div></div>
 EXP
 <div class="bar"><div id="xp" class="fill"></div></div>
+<div>직업: <span id="className">미선택</span></div>
+MP <span id="mptext">100</span>
+<div class="bar"><div id="mp" class="fill" style="background:#398de0"></div></div>
 <div>처치: <span id="kills">0</span></div>
+<button id="skill">직업 스킬 (Q)</button>
 </div>
 <div id="msg">WASD 이동 · 클릭 공격</div>
+<div id="classScreen"><div id="classPanel">
+<h2>⚔ 모험가 직업 선택</h2><p>직업을 선택하고 모험을 시작하세요.</p>
+<div id="classGrid">
+<button class="classPick" data-class="전사">🛡 전사<small>강타 · 높은 방어</small></button>
+<button class="classPick" data-class="마법사">🔮 마법사<small>비전 폭발 · 강력한 마법</small></button>
+<button class="classPick" data-class="궁수">🏹 궁수<small>관통 화살 · 긴 사거리</small></button>
+<button class="classPick" data-class="암살자">🗡 암살자<small>그림자 습격 · 순간 공격</small></button>
+<button class="classPick" data-class="성기사">✨ 성기사<small>신성한 빛 · HP 회복</small></button>
+<button class="classPick" data-class="소환사">🧿 소환사<small>영혼 폭발 · 마법 공격</small></button>
+</div></div></div>
 <div id="controls">
 <div><button id="up">▲</button></div>
 <div><button id="left">◀</button><button id="attack">⚔</button><button id="right">▶</button></div>
@@ -83,7 +104,15 @@ addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);
 addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
 
 let yaw=0,pitch=.25,vy=0,onGround=true;
-let hp=100,exp=0,level=1,kills=0;
+let hp=100,mp=100,exp=0,level=1,kills=0,selectedClass=null;
+const classData={
+"전사":{color:0x315eaa,cost:18,damage:5,range:4.5},
+"마법사":{color:0x8055c7,cost:30,damage:8,range:10},
+"궁수":{color:0x3b9b69,cost:20,damage:6,range:10},
+"암살자":{color:0x424653,cost:22,damage:9,range:4.5},
+"성기사":{color:0xd6ad42,cost:15,damage:4,range:5},
+"소환사":{color:0x3b9baf,cost:25,damage:7,range:8}
+};
 let monsters=[];
 const clock=new THREE.Clock();
 
@@ -111,6 +140,8 @@ for(let i=0;i<18;i++)spawnMonster(Math.random()*70-35,Math.random()*70-35);
 function updateUI(){
  document.getElementById('hp').style.width=hp+'%';
  document.getElementById('hptext').textContent=hp;
+ document.getElementById('mp').style.width=mp+'%';
+ document.getElementById('mptext').textContent=mp;
  document.getElementById('exp').textContent=exp;
  document.getElementById('level').textContent=level;
  document.getElementById('kills').textContent=kills;
@@ -120,8 +151,8 @@ function updateUI(){
 function attack(){
  for(let i=monsters.length-1;i>=0;i--){
   const m=monsters[i];
-  if(m.mesh.position.distanceTo(player.position)<3.5){
-   m.hp--;
+  if(m.mesh.position.distanceTo(player.position)<(selectedClass?classData[selectedClass].range:3.5)){
+   m.hp-=selectedClass?Math.max(1,Math.round(classData[selectedClass].damage/3)):1;
    m.mesh.scale.setScalar(.8+Math.random()*.2);
    if(m.hp<=0){
     scene.remove(m.mesh);
@@ -136,8 +167,38 @@ function attack(){
   }
  }
 }
-addEventListener('click',attack);
+renderer.domElement.addEventListener('click',attack);
 document.getElementById('attack').onclick=attack;
+function chooseClass(name){
+ selectedClass=name;
+ body.material.color.setHex(classData[name].color);
+ document.getElementById('className').textContent=name;
+ document.getElementById('classScreen').style.display='none';
+ document.getElementById('msg').textContent=name+' 선택 완료! Q 또는 스킬 버튼으로 고유 스킬 사용';
+}
+document.querySelectorAll('.classPick').forEach(b=>b.addEventListener('click',()=>chooseClass(b.dataset.class)));
+function useSkill(){
+ if(!selectedClass){document.getElementById('msg').textContent='먼저 직업을 선택하세요.';return;}
+ const data=classData[selectedClass];
+ if(mp<data.cost){document.getElementById('msg').textContent='MP가 부족합니다.';return;}
+ mp-=data.cost;let hit=0;
+ for(let i=monsters.length-1;i>=0;i--){
+  const m=monsters[i];
+  if(m.mesh.position.distanceTo(player.position)<data.range){
+   m.hp-=data.damage;hit++;
+   if(m.hp<=0){
+    scene.remove(m.mesh);monsters.splice(i,1);kills++;exp+=25;
+    if(exp>=level*100){exp-=level*100;level++;}
+    spawnMonster(Math.random()*70-35,Math.random()*70-35);
+   }
+  }
+ }
+ if(selectedClass==='성기사')hp=Math.min(100,hp+22);
+ document.getElementById('msg').textContent=selectedClass+' 스킬 발동! '+hit+'마리 적중';
+ updateUI();
+}
+document.getElementById('skill').onclick=useSkill;
+addEventListener('keydown',e=>{if(e.key.toLowerCase()==='q')useSkill()});
 
 function bind(id,key){
  const b=document.getElementById(id);
@@ -190,7 +251,7 @@ function animate(){
    m.mesh.rotation.y=Math.atan2(dx,dz);
   }else if(d<=1.35){
    m.attack+=dt;
-   if(m.attack>1.2){hp=Math.max(0,hp-5);m.attack=0;updateUI();}
+   if(m.attack>1.2){hp=Math.max(0,hp-(selectedClass==='전사'||selectedClass==='성기사'?3:5));m.attack=0;updateUI();}
   }
  }
  const target=new THREE.Vector3(player.position.x,player.position.y+1.2,player.position.z);
@@ -209,6 +270,7 @@ addEventListener('resize',()=>{
  camera.updateProjectionMatrix();
  renderer.setSize(innerWidth,innerHeight);
 });
+setInterval(()=>{if(selectedClass)mp=Math.min(100,mp+2);updateUI()},2000);
 updateUI();
 </script>
 </body>
