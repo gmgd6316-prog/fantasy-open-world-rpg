@@ -1,0 +1,215 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fantasy Open World RPG</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#101820;color:white;font-family:Arial}
+#ui{position:absolute;top:12px;left:12px;z-index:2;background:#101820cc;padding:12px;border-radius:12px;width:210px}
+.bar{height:12px;background:#444;border-radius:10px;margin:5px 0 10px;overflow:hidden}
+.fill{height:100%;width:100%;background:#e44}
+#hp{background:#e44}
+#xp{background:#e5c33b;width:0%}
+button{background:#344c68;color:white;border:0;border-radius:9px;padding:11px;margin:3px}
+#controls{position:absolute;bottom:20px;right:15px;z-index:3}
+#controls button{width:58px;height:58px;font-size:20px}
+#msg{position:absolute;top:15px;right:15px;background:#111a;padding:10px;border-radius:8px}
+</style>
+</head>
+<body>
+<div id="ui">
+<b>⚔ FANTASY RPG</b>
+<div>레벨 <span id="level">1</span> | EXP <span id="exp">0</span></div>
+HP <span id="hptext">100</span>
+<div class="bar"><div id="hp" class="fill"></div></div>
+EXP
+<div class="bar"><div id="xp" class="fill"></div></div>
+<div>처치: <span id="kills">0</span></div>
+</div>
+<div id="msg">WASD 이동 · 클릭 공격</div>
+<div id="controls">
+<div><button id="up">▲</button></div>
+<div><button id="left">◀</button><button id="attack">⚔</button><button id="right">▶</button></div>
+<div><button id="down">▼</button><button id="jump">↥</button></div>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x87b9d5);
+scene.fog=new THREE.Fog(0x87b9d5,35,110);
+
+const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,300);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xcceaff,0x40502c,2));
+const sun=new THREE.DirectionalLight(0xffffff,2.5);
+sun.position.set(20,35,15);
+sun.castShadow=true;
+scene.add(sun);
+
+const ground=new THREE.Mesh(
+ new THREE.PlaneGeometry(240,240),
+ new THREE.MeshStandardMaterial({color:0x477c43})
+);
+ground.rotation.x=-Math.PI/2;
+ground.receiveShadow=true;
+scene.add(ground);
+
+const grid=new THREE.GridHelper(240,60,0x567b4d,0x567b4d);
+grid.position.y=.015;
+scene.add(grid);
+
+const mat=(color)=>new THREE.MeshStandardMaterial({color});
+const player=new THREE.Group();
+const body=new THREE.Mesh(new THREE.CapsuleGeometry(.48,.9,5,10),mat(0x315eaa));
+body.position.y=1;
+body.castShadow=true;
+player.add(body);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.34,16,16),mat(0xf1c59b));
+head.position.y=1.85;
+player.add(head);
+scene.add(player);
+
+const keys={};
+addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+
+let yaw=0,pitch=.25,vy=0,onGround=true;
+let hp=100,exp=0,level=1,kills=0;
+let monsters=[];
+const clock=new THREE.Clock();
+
+function spawnMonster(x,z){
+ const m=new THREE.Group();
+ const color=mat(0x66bb55);
+ const core=new THREE.Mesh(new THREE.SphereGeometry(.65,16,12),color);
+ core.position.y=.65;
+ core.scale.y=.85;
+ core.castShadow=true;
+ m.add(core);
+ const eyeMat=mat(0x111111);
+ for(let s of [-1,1]){
+  const eye=new THREE.Mesh(new THREE.SphereGeometry(.09,8,8),eyeMat);
+  eye.position.set(s*.22,.85,.5);
+  m.add(eye);
+ }
+ m.position.set(x,0,z);
+ scene.add(m);
+ monsters.push({mesh:m,hp:3,attack:0});
+}
+
+for(let i=0;i<18;i++)spawnMonster(Math.random()*70-35,Math.random()*70-35);
+
+function updateUI(){
+ document.getElementById('hp').style.width=hp+'%';
+ document.getElementById('hptext').textContent=hp;
+ document.getElementById('exp').textContent=exp;
+ document.getElementById('level').textContent=level;
+ document.getElementById('kills').textContent=kills;
+ document.getElementById('xp').style.width=(exp%100)+'%';
+}
+
+function attack(){
+ for(let i=monsters.length-1;i>=0;i--){
+  const m=monsters[i];
+  if(m.mesh.position.distanceTo(player.position)<3.5){
+   m.hp--;
+   m.mesh.scale.setScalar(.8+Math.random()*.2);
+   if(m.hp<=0){
+    scene.remove(m.mesh);
+    monsters.splice(i,1);
+    kills++;
+    exp+=25;
+    if(exp>=level*100){exp-=level*100;level++;}
+    spawnMonster(Math.random()*70-35,Math.random()*70-35);
+    updateUI();
+   }
+   return;
+  }
+ }
+}
+addEventListener('click',attack);
+document.getElementById('attack').onclick=attack;
+
+function bind(id,key){
+ const b=document.getElementById(id);
+ b.addEventListener('pointerdown',e=>{e.preventDefault();keys[key]=true});
+ b.addEventListener('pointerup',()=>keys[key]=false);
+ b.addEventListener('pointerleave',()=>keys[key]=false);
+}
+bind('up','w');bind('down','s');bind('left','a');bind('right','d');
+document.getElementById('jump').onclick=()=>{if(onGround){vy=8;onGround=false}};
+
+let dragging=false,lastX=0,lastY=0;
+renderer.domElement.addEventListener('pointerdown',e=>{
+ if(e.pointerType==='mouse'){dragging=true;lastX=e.clientX;lastY=e.clientY;}
+});
+addEventListener('pointerup',()=>dragging=false);
+addEventListener('pointermove',e=>{
+ if(dragging){
+  yaw-=(e.clientX-lastX)*.006;
+  pitch=Math.max(-.2,Math.min(.9,pitch+(e.clientY-lastY)*.004));
+  lastX=e.clientX;lastY=e.clientY;
+ }
+});
+
+function animate(){
+ requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),.04);
+ let forward=0,side=0;
+ if(keys.w||keys.arrowup)forward++;
+ if(keys.s||keys.arrowdown)forward--;
+ if(keys.a||keys.arrowleft)side--;
+ if(keys.d||keys.arrowright)side++;
+ const len=Math.hypot(forward,side)||1;
+ forward/=len;side/=len;
+ const speed=7;
+ player.position.x+=(-Math.sin(yaw)*forward+Math.cos(yaw)*side)*speed*dt;
+ player.position.z+=(-Math.cos(yaw)*forward-Math.sin(yaw)*side)*speed*dt;
+ if((keys[' ']||keys.space)&&onGround){vy=8;onGround=false}
+ player.position.y+=vy*dt;
+ vy-=20*dt;
+ if(player.position.y<0){player.position.y=0;vy=0;onGround=true}
+ player.rotation.y=yaw;
+
+ for(const m of monsters){
+  const dx=player.position.x-m.mesh.position.x;
+  const dz=player.position.z-m.mesh.position.z;
+  const d=Math.hypot(dx,dz);
+  if(d>1.35&&d<25){
+   m.mesh.position.x+=dx/d*2.1*dt;
+   m.mesh.position.z+=dz/d*2.1*dt;
+   m.mesh.rotation.y=Math.atan2(dx,dz);
+  }else if(d<=1.35){
+   m.attack+=dt;
+   if(m.attack>1.2){hp=Math.max(0,hp-5);m.attack=0;updateUI();}
+  }
+ }
+ const target=new THREE.Vector3(player.position.x,player.position.y+1.2,player.position.z);
+ const distance=7;
+ camera.position.set(
+  target.x+Math.sin(yaw)*distance*Math.cos(pitch),
+  target.y+distance*Math.sin(pitch),
+  target.z+Math.cos(yaw)*distance*Math.cos(pitch)
+ );
+ camera.lookAt(target);
+ renderer.render(scene,camera);
+}
+animate();
+addEventListener('resize',()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+updateUI();
+</script>
+</body>
+</html>
